@@ -28,17 +28,31 @@ export function employeeFirstNameForDevice(value) {
   return firstName;
 }
 
+// เครื่องเก็บชื่อได้จริงแค่ 17 ไบต์ cp874 แม้ช่องใน packet จะมี 24 ไบต์
+// ตรวจจากชื่อที่เครื่องส่งขึ้นมา (2026-10-03): K50/ID ของ Store 1 และ MB10-VL ของ Store 3/4/5 ตัดที่ 17 ไบต์ทั้งหมด
+// รวมชื่อที่พิมพ์หน้าเครื่องเอง — ส่งยาวกว่านี้เครื่องจะตัดเอง แล้ว read-back ไม่ตรงจนงาน failed ทั้งที่ผู้ใช้เข้าเครื่องแล้ว
+export const DEVICE_NAME_MAX_BYTES = 17;
+
+// cp874 ใช้ 1 ไบต์ต่ออักขระ ตัดตรงไหนก็ไม่ได้อักขระขาดครึ่ง
+// ต้องตัดช่องว่างท้ายด้วย เพราะชื่อที่อ่านกลับจากเครื่องถูก trim ก่อนเทียบ
+export function truncateDeviceName(name) {
+  const text = String(name ?? "");
+  const bytes = iconv.encode(text, "cp874");
+  if (bytes.length <= DEVICE_NAME_MAX_BYTES) return text;
+  return iconv.decode(bytes.subarray(0, DEVICE_NAME_MAX_BYTES), "cp874").trimEnd();
+}
+
 function normalizeEmployee(row) {
   const employeeCode = String(row?.employee_code ?? "").trim();
-  const employeeName = employeeFirstNameForDevice(row?.employee_name);
+  const firstName = employeeFirstNameForDevice(row?.employee_name);
   if (!/^[A-Za-z0-9_-]{1,24}$/.test(employeeCode)) {
     throw new Error("รหัสพนักงานต้องมี 1-24 ตัว และใช้ได้เฉพาะ A-Z, a-z, 0-9, _ หรือ -");
   }
-  const nameBytes = iconv.encode(employeeName, "cp874");
-  if (nameBytes.length > 24) throw new Error("ชื่อพนักงานยาวเกิน 24 ไบต์สำหรับเครื่อง ZKTeco");
-  if (iconv.decode(nameBytes, "cp874") !== employeeName) {
+  // ตรวจอักขระก่อนตัด — ตัดก่อนอาจทำให้อักขระที่ไม่รองรับหลุดไปอยู่ส่วนที่ถูกทิ้งแล้วผ่านเงียบ ๆ
+  if (iconv.decode(iconv.encode(firstName, "cp874"), "cp874") !== firstName) {
     throw new Error("ชื่อพนักงานมีอักขระที่ CP874 ไม่รองรับ");
   }
+  const employeeName = truncateDeviceName(firstName);
 
   const hasCard = row?.card_number !== undefined && row?.card_number !== null && row?.card_number !== "";
   const cardNumber = hasCard ? Number(row.card_number) : null;

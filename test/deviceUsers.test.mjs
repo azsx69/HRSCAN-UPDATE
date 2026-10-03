@@ -6,6 +6,7 @@ import {
   encodeUserPacket,
   importEmployeeToDevice,
   planEmployeeUpsert,
+  truncateDeviceName,
   writeEmployeeToConnectedDevice,
 } from "../src/deviceUsers.mjs";
 
@@ -59,6 +60,23 @@ test("ส่งเฉพาะชื่อก่อนตัวคั่นน�
 
 test("ชื่อที่ไม่มีตัวคั่นนามสกุลต้องคงเดิม", () => {
   assert.equal(employeeFirstNameForDevice("ทดสอบ 888"), "ทดสอบ 888");
+});
+
+test("ตัดชื่อที่ยาวเกิน 17 ไบต์ให้เท่าที่เครื่องเก็บได้จริง", () => {
+  assert.equal(truncateDeviceName("สมหญิง(แอน)ทดสอบดี"), "สมหญิง(แอน)ทดสอบด");
+  assert.equal(truncateDeviceName("สมศรีสุข .ทดลองดี"), "สมศรีสุข .ทดลองดี", "17 ไบต์พอดีต้องไม่ถูกตัด");
+  // read-back ถูก trim — ตัดแล้วเหลือช่องว่างท้ายจะเทียบไม่ตรง แล้วงาน failed เหมือนเดิม
+  assert.equal(truncateDeviceName("Somchai Jaideeee Xyz"), "Somchai Jaideeee");
+});
+
+test("ชื่อที่ไม่มีตัวคั่นและยาวเกิน 17 ไบต์ ต้องวางแผนด้วยชื่อที่ตัดแล้ว", () => {
+  const plan = planEmployeeUpsert([], { employee_code: "901", employee_name: "สมหญิง(แอน)ทดสอบดี" });
+  assert.equal(plan.employeeName, "สมหญิง(แอน)ทดสอบด");
+});
+
+test("ชื่อยาวเกิน 24 ไบต์ต้องตัดเหลือ 17 ไม่ปฏิเสธทั้งงาน", () => {
+  const plan = planEmployeeUpsert([], { employee_code: "902", employee_name: "สมชาย ทดลองระบบ (ชายชาตรี)" });
+  assert.equal(plan.employeeName, "สมชาย ทดลองระบบ (");
 });
 
 test("อัปเดตพนักงานเดิมต้องรักษา privilege/password/group/reserved เดิม", () => {
@@ -205,6 +223,18 @@ test("เครื่องที่เก็บรหัสแบบตัด�
     },
   );
   assert.equal(result.deviceUid, 7);
+});
+
+test("เครื่องคืนชื่อที่ตัดเหลือ 17 ไบต์ ต้องยืนยันผ่าน", async () => {
+  // กรณีที่เกิดจริงที่ Store 4: เขียนเข้าเครื่องแล้ว แต่ read-back ไม่ตรงจนงาน failed 3/3
+  let reads = 0;
+  const zk = { connectionType: "tcp", executeCmd: async () => {}, disableDevice: async () => {}, enableDevice: async () => {} };
+  const result = await writeEmployeeToConnectedDevice(
+    zk,
+    { employee_code: "901", employee_name: "สมหญิง(แอน)ทดสอบดี" },
+    { readUsers: async () => (++reads === 1 ? [] : [decoded(rawUser({ uid: 1, code: "901", name: "สมหญิง(แอน)ทดสอบด" }))]) },
+  );
+  assert.deepEqual(result, { deviceUid: 1, created: true, verifiedName: "สมหญิง(แอน)ทดสอบด" });
 });
 
 test("UID หรือ card ที่อ่านกลับผิดต้องไม่ mark สำเร็จ", async () => {
