@@ -40,6 +40,16 @@ test("PID ในล็อกถูก Windows เอาไปให้โปร�
   release();
 });
 
+test("PID ในล็อกเป็นของโปรเซสอื่นที่ไม่ใช่ node บน Linux ต้องแย่งมาได้", { skip: process.platform !== "linux" }, () => {
+  const file = lockFile();
+  // เหตุเดียวกับฝั่ง Windows: service ถูก kill กลางรอบ แล้ว PID เดิมตกไปเป็นของโปรเซสอื่น
+  // จำลองด้วย PID 1 (init/systemd) ที่มีอยู่เสมอแต่ไม่ใช่ node
+  writeFileSync(file, JSON.stringify({ pid: 1, owner: "service" }));
+  const release = acquireDeviceLock(file, { owner: "service" });
+  assert.ok(existsSync(file));
+  release();
+});
+
 test("ล็อกค้างจากโปรเซสที่ตายไปแล้ว ต้องแย่งมาได้ ไม่ใช่ค้างถาวร", () => {
   const file = lockFile();
   // PID ที่ไม่มีทางมีอยู่จริง — service ที่ถูก kill กลางคันจะทิ้งไฟล์แบบนี้ไว้

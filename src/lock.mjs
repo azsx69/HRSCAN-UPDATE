@@ -19,7 +19,16 @@ function isAlive(pid) {
 
 // Windows เอา PID ของโปรเซสที่ตายแล้วไปให้โปรเซสอื่นใช้ต่อ — ถ้า service ถูก kill กลางรอบ
 // ล็อกจะชี้ไปที่ svchost.exe หรืออะไรก็ได้ที่ได้ PID นั้นไป แล้วค้างถาวร จึงต้องเช็คว่ายังเป็น node อยู่
+// Linux ก็วน PID กลับมาใช้เหมือนกัน (Raspberry Pi) จึงเช็คชื่อโปรเซสจาก /proc แทน tasklist
 function isNodeProcess(pid) {
+  if (process.platform === "linux") {
+    try {
+      return readFileSync(`/proc/${pid}/comm`, "utf8").trim() === "node";
+    } catch (e) {
+      // ENOENT = โปรเซสเพิ่งตายไประหว่างเช็ค, อย่างอื่น = ไม่รู้แน่ ถือว่ายังมีชีวิตไว้ก่อนเหมือนกรณี tasklist ล้ม
+      return e.code !== "ENOENT";
+    }
+  }
   if (process.platform !== "win32") return true;
   try {
     const out = execFileSync("tasklist", ["/FI", `PID eq ${pid}`, "/FO", "CSV", "/NH"], {
