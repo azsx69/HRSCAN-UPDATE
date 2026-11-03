@@ -1,0 +1,20 @@
+# systemd unit ของ HRSCAN-UPDATE บน Raspberry Pi — install_service ใน common.sh วางไฟล์นี้ไว้ที่ /etc/systemd/system
+[Unit]
+Description=HRSCAN Update (ส่งข้อมูลสแกนนิ้วขึ้น Supabase)
+# Pi ไม่มีนาฬิกาแบตเตอรี่ — รอเน็ตและ NTP ก่อน (ด่านเทียบเวลา Supabase ใน deviceClock ยังกันอีกชั้น)
+Wants=network-online.target time-sync.target
+After=network-online.target time-sync.target
+
+[Service]
+Type=simple
+User=hrscan
+Group=hrscan
+WorkingDirectory=/opt/hrscan-update
+ExecStart=/usr/bin/node src/index.mjs
+Restart=always
+RestartSec=10
+# service ปิดตัวเองเมื่อได้ SIGTERM (src/index.mjs) — ให้เวลาจบรอบเท่ากับ AppStopMethodConsole ของ NSSM
+TimeoutStopSec=15
+
+[Install]
+WantedBy=multi-user.target

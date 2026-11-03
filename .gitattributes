@@ -7,3 +7,7 @@
 *.mjs text eol=lf
 *.json text eol=lf
 *.md text eol=lf
+
+# bash รันไฟล์ที่มี CRLF ไม่ได้ ($'\r': command not found) — บังคับ LF แม้ clone บน Windows แล้วคัดลอกไป Pi
+*.sh text eol=lf
+*.service text eol=lf
