@@ -1,0 +1,82 @@
+#!/usr/bin/env bash
+# setup.sh — ตั้งค่าประจำสาขา (config.ini + .env) บน Raspberry Pi
+# ทำงานแบบเดียวกับ bootstrap.bat แต่บังคับ source = device (Pi ต่อ ZKBioTime ไม่ได้)
+set -uo pipefail
+source "$(dirname "$(readlink -f "$0")")/common.sh"
+require_root
+cd "$APP_DIR" || exit 1
+
+echo "=== HRSCAN-UPDATE : ตั้งค่าสาขา ==="
+echo
+
+# -- สำรองของเดิมก่อนทุกครั้ง --
+as_app mkdir -p backups
+ts=$(date +%Y%m%d-%H%M%S)
+[[ -f config.ini ]] && as_app cp config.ini "backups/config.ini.$ts"
+[[ -f .env ]] && as_app cp .env "backups/.env.$ts"
+
+[[ -f config.ini ]] || as_app cp config.example.ini config.ini
+[[ -f .env ]] || as_app cp .env.example .env
+chmod 600 .env backups/.env.* 2>/dev/null
+
+cfg() { ini_get config.ini "$1" "$2" "$3"; }
+
+echo "--- สาขา ---"
+branch=$(ask "Branch code (ต้องตรงกับที่ระบบ HR ใช้)" "$(cfg branch code 'Store 1')")
+machine=$(ask "Machine code" "$(cfg branch machine_code FP-01)")
+
+echo
+echo "--- เครื่องสแกน ZKTeco ---"
+dev_ip=$(ask "IP เครื่องสแกน" "$(cfg device ip 192.168.88.175)")
+dev_port=$(ask "Port" "$(cfg device port 4370)")
+
+echo
+echo "--- Supabase ---"
+echo "  (service key มีสิทธิ์สูงสุด อย่าแชร์ให้ใคร และห้ามใส่ในไฟล์อื่น)"
+read -r -p "Supabase URL (เว้นว่าง = ไม่เปลี่ยน): " sb_url
+# -s ไม่แสดง key บนจอ — กันคนข้างหลังเห็นและไม่ค้างใน scrollback ของ SSH
+read -r -s -p "Supabase service key (เว้นว่าง = ไม่เปลี่ยน): " sb_key
+echo
+
+echo
+echo "--- การทำงาน ---"
+interval=$(ask "ความถี่ sync เป็นนาที" "$(cfg sync interval_minutes 5)")
+start_date=$(ask "เริ่มดึงข้อมูลตั้งแต่วันที่ YYYY-MM-DD" "$(cfg sync start_date 2026-01-01)")
+
+echo
+echo "--- นำเข้าพนักงานจาก Supabase ไปเครื่องสแกนของสาขานี้ ---"
+echo "  ต้องติดตั้ง SQL migration ใน Supabase ก่อนเปิด"
+import_enabled=$(ask "เปิดคิวนำเข้าพนักงาน? true/false" "$(cfg employee_import enabled false)")
+
+echo
+echo "--- ตรวจรายชื่อผู้ใช้ที่ถูกเพิ่มหน้าเครื่อง ---"
+echo "  อ่านรายชื่อทั้งเครื่องขึ้น Supabase อย่างเดียว ไม่แก้หรือลบข้อมูลในเครื่อง"
+inventory_enabled=$(ask "เปิด device inventory? true/false" "$(cfg device_inventory enabled false)")
+inventory_interval=$(ask "อ่านทุกกี่นาที" "$(cfg device_inventory interval_minutes 60)")
+
+if ! as_app node install/patch-config.mjs config.ini \
+  "branch.code=$branch" "branch.machine_code=$machine" \
+  "source.type=device" \
+  "device.ip=$dev_ip" "device.port=$dev_port" \
+  "sync.interval_minutes=$interval" "sync.start_date=$start_date" \
+  "employee_import.enabled=$import_enabled" \
+  "device_inventory.enabled=$inventory_enabled" "device_inventory.interval_minutes=$inventory_interval"; then
+  echo " [x] เขียน config.ini ไม่สำเร็จ"
+  exit 1
+fi
+
+[[ -n "$sb_url" ]] && as_app node install/patch-config.mjs --env .env "SUPABASE_URL=$sb_url"
+[[ -n "$sb_key" ]] && as_app node install/patch-config.mjs --env .env "SUPABASE_SERVICE_KEY=$sb_key"
+chmod 600 .env
+
+echo
+echo " [OK] บันทึกการตั้งค่าแล้ว (สำรองของเดิมไว้ที่ backups/)"
+echo "      ถ้า service ทำงานอยู่ ต้อง restart (เมนูข้อ 7) ค่าใหม่จึงมีผล"
+echo
+
+# ทดสอบทันทีตอนที่คนติดตั้งยังอยู่ ดีกว่าไปพบว่าพิมพ์ IP ผิดในอีกสามวัน
+do_test=$(ask "ทดสอบการเชื่อมต่อเลยไหม? (Y/n)" Y)
+if [[ "${do_test,,}" != "n" ]]; then
+  test_connection
+fi
+exit 0
