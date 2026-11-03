@@ -115,9 +115,9 @@ export function createDeviceClockSync({
   };
 
   return async function syncDeviceClock() {
-    // Windows ตั้ง timezone ผิด เวลา UTC ยังตรงกับเซิร์ฟเวอร์ได้ แต่เวลาท้องถิ่นผิดเป็นชั่วโมง
+    // เครื่องตั้ง timezone ผิด เวลา UTC ยังตรงกับเซิร์ฟเวอร์ได้ แต่เวลาท้องถิ่นผิดเป็นชั่วโมง
     if (timezoneOffset() !== THAI_TZ_OFFSET_MIN) {
-      warn("timezone", "ไม่ตั้งเวลาเครื่องสแกน — timezone ของ Windows ไม่ใช่ UTC+07:00 (เวลาไทย)");
+      warn("timezone", "ไม่ตั้งเวลาเครื่องสแกน — timezone ของเครื่องนี้ไม่ใช่ UTC+07:00 (เวลาไทย)");
       return { action: "skip-timezone" };
     }
 
@@ -131,7 +131,7 @@ export function createDeviceClockSync({
     if (Math.abs(pcDriftSec) > PC_DRIFT_LIMIT_SEC) {
       warn(
         "pc-drift",
-        `ไม่ตั้งเวลาเครื่องสแกน — นาฬิกา PC ต่างจากเซิร์ฟเวอร์ ${pcDriftSec} วินาที ให้ตรวจการตั้งเวลาของ Windows`,
+        `ไม่ตั้งเวลาเครื่องสแกน — นาฬิกา PC ต่างจากเซิร์ฟเวอร์ ${pcDriftSec} วินาที ให้ตรวจการตั้งเวลาของเครื่องนี้`,
       );
       return { action: "skip-pc-drift", pcDriftSec };
     }
