@@ -144,6 +144,39 @@ powershell -c "irm https://raw.githubusercontent.com/azsx69/HRSCAN-UPDATE/main/i
 
 ตั้งค่าเสร็จจะทดสอบการเชื่อมต่อให้ทันที แล้วติดตั้ง service ต่อ **ขั้นตอนติดตั้ง service ต้องใช้สิทธิ์ Administrator**
 
+## ติดตั้งบน Raspberry Pi
+
+ใช้แทน PC Windows ได้ **เฉพาะสาขาที่ `[source] type = device`** — สาขาที่ใช้ ZKBioTime ต้องอยู่บน Windows ต่อ เพราะต้องเรียก `psql.exe` ของ ZKBioTime ในเครื่องเดียวกัน
+
+ต้องใช้ Raspberry Pi OS Lite 64-bit ที่ต่อเน็ตและ SSH ได้ (แนะนำ SD card เกรด endurance) — ผู้ดูแล SSH เข้าไปติดตั้งและดูแล คนที่สาขาไม่ต้องทำอะไร
+
+**ติดตั้งใหม่ (ตั้งค่าทีละข้อ):**
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/azsx69/HRSCAN-UPDATE/main/install/linux/install.sh -o install.sh
+sudo bash install.sh
+```
+
+**ย้ายสาขาจาก PC มา Pi:**
+
+1. ดู `config.ini` บน PC — ถ้า `[source] type = biotime` ย้ายไม่ได้
+2. หยุด service บน PC (เมนูข้อ 7) — **ห้ามเปิดสองเครื่องพร้อมกัน** เครื่องสแกนรับได้ทีละ 1 การเชื่อมต่อ
+3. คัดลอก `config.ini`, `.env`, `state.json` จาก `C:\Jaybon\HRSCAN-UPDATE` ไปไว้บน Pi เช่น `~/from-pc`
+4. `sudo bash install.sh --from ~/from-pc` แล้วลบ `~/from-pc` ทิ้ง (มี service key)
+5. เก็บ PC ไว้ก่อนจนกว่า Pi จะทำงานนิ่ง
+
+ไม่ได้คัดลอก `state.json` มาก็ไม่เสียหาย ข้อมูลไม่ซ้ำ แค่ส่งย้อนหลังจาก `start_date` ใหม่
+
+**ใช้งานประจำ:** `sudo bash /opt/hrscan-update/install/linux/menu.sh` — เมนูเหมือนฝั่ง Windows ดู error ของ service ด้วย `journalctl -u hrscan-update -n 50`
+
+| ต่างจาก Windows | |
+|---|---|
+| service | systemd ชื่อ `hrscan-update` รันด้วยผู้ใช้ `hrscan` เปิดเองตอนบูต และเปิดใหม่ใน 10 วินาทีถ้าล้ม |
+| log ของ service | journald แทน `logs/service.*.log` (ไฟล์ `logs/sync-*.log` เหมือนเดิม) |
+| เวลา | install.sh ตั้ง `Asia/Bangkok` และเปิด NTP ให้ — Pi ไม่มีถ่านนาฬิกา บูตตอนไม่มีเน็ตเวลาจะผิดจนกว่า NTP จะ sync ระหว่างนั้นโปรแกรมจะไม่ตั้งนาฬิกาเครื่องสแกน |
+
+> ตรรกะอัปเดต/ย้อนกลับมีสองชุด (`install/*.bat` กับ `install/linux/*.sh`) — แก้ฝั่งหนึ่งต้องแก้อีกฝั่งด้วย
+
 ## ใช้งานประจำวัน
 
 เปิด `C:\Jaybon\HRSCAN-UPDATE\install\menu.bat` — ไฟล์เดียวจบ
