@@ -123,7 +123,7 @@ export function createDeviceClockSync({
 
     const serverNow = await fetchTime(supabase);
     if (!serverNow) {
-      warn("server", "ไม่ตั้งเวลาเครื่องสแกน — อ่านเวลาเซิร์ฟเวอร์ Supabase ไม่ได้ จึงยืนยันนาฬิกา PC ไม่ได้");
+      warn("server", "ไม่ตั้งเวลาเครื่องสแกน — อ่านเวลาเซิร์ฟเวอร์ไม่ได้ จึงยืนยันนาฬิกา PC ไม่ได้");
       return { action: "skip-no-server-time" };
     }
 

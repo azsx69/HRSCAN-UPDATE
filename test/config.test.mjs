@@ -167,3 +167,41 @@ test("device inventory ปิดเป็นค่าเริ่มต้นแ
   assert.equal(enabled.deviceInventory.intervalMinutes, 90);
   assert.equal(enabled.sync.intervalMinutes, 5);
 });
+
+test("ปลายทางเริ่มต้นเป็น Supabase — อัปเดตโปรแกรมแล้วเส้นทางไม่เปลี่ยนเอง", () => {
+  const config = loadConfig(makeRoot("[branch]\ncode = Store 1\n"));
+  assert.equal(config.destination.type, "supabase");
+  assert.deepEqual(config.hrApi, { url: "", key: "" });
+});
+
+test("อ่านปลายทาง API จาก config.ini และ .env", () => {
+  const root = makeRoot("[destination]\ntype = API\n", "HR_API_URL=https://api.example.test\nHR_API_KEY=jbk_test=abc\n");
+  const config = loadConfig(root);
+  assert.equal(config.destination.type, "api");
+  assert.deepEqual(config.hrApi, { url: "https://api.example.test", key: "jbk_test=abc" });
+});
+
+test("โหมด api จำกัด batch ไม่เกินที่ API รับ", () => {
+  const config = loadConfig(makeRoot("[destination]\ntype = api\n[sync]\nbatch_size = 2000\n"));
+  assert.equal(config.sync.batchSize, 500);
+});
+
+test("โหมด api คง batch ที่ตั้งต่ำกว่าเพดานไว้", () => {
+  const config = loadConfig(makeRoot("[destination]\ntype = api\n[sync]\nbatch_size = 250\n"));
+  assert.equal(config.sync.batchSize, 250);
+});
+
+test("โหมด supabase ไม่จำกัด batch ตามเพดานของ API", () => {
+  const config = loadConfig(makeRoot("[sync]\nbatch_size = 2000\n"));
+  assert.equal(config.sync.batchSize, 2000);
+});
+
+test("อ่านรุ่นโปรแกรมจาก VERSION", () => {
+  const root = makeRoot("");
+  writeFileSync(path.join(root, "VERSION"), "v0.8.0\r\n", "utf8");
+  assert.equal(loadConfig(root).version, "v0.8.0");
+});
+
+test("ไม่มีไฟล์ VERSION ไม่ทำให้โปรแกรมล้ม", () => {
+  assert.equal(loadConfig(makeRoot("")).version, "unknown");
+});

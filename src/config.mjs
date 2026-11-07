@@ -3,6 +3,9 @@
 import { existsSync, readFileSync } from "node:fs";
 import path from "node:path";
 
+// API รับได้ไม่เกินเท่านี้ต่อคำขอ — สาขาที่ตั้ง batch_size สูงกว่าต้องไม่ถูกปฏิเสธทุกรอบ
+const HR_API_MAX_BATCH = 500;
+
 function parseIni(content) {
   const data = {};
   let section = "";
@@ -39,6 +42,11 @@ function readIfExists(file, parse) {
   return existsSync(file) ? parse(readFileSync(file, "utf8")) : {};
 }
 
+function readVersion(root) {
+  const file = path.join(root, "VERSION");
+  return (existsSync(file) && readFileSync(file, "utf8").trim()) || "unknown";
+}
+
 export function loadConfig(root = process.cwd()) {
   const ini = readIfExists(path.join(root, "config.ini"), parseIni);
   const env = readIfExists(path.join(root, ".env"), parseEnv);
@@ -47,9 +55,12 @@ export function loadConfig(root = process.cwd()) {
   const num = (section, key, fallback) => Number(cfg(section, key, "")) || fallback;
   const branchCode = cfg("branch", "code", "Store 1");
   const isStore2 = branchCode.trim().toLowerCase() === "store 2";
+  const destinationType = cfg("destination", "type", "supabase").toLowerCase();
+  const batchSize = num("sync", "batch_size", 500);
 
   return {
     root,
+    version: readVersion(root),
     branch: {
       code: branchCode,
       machineCode: cfg("branch", "machine_code", ""),
@@ -81,7 +92,12 @@ export function loadConfig(root = process.cwd()) {
     sync: {
       intervalMinutes: num("sync", "interval_minutes", 5),
       startDate: cfg("sync", "start_date", ""),
-      batchSize: num("sync", "batch_size", 500),
+      batchSize: destinationType === "api" ? Math.min(batchSize, HR_API_MAX_BATCH) : batchSize,
+    },
+    // ปลายทางรายการสแกน: "supabase" = ขึ้น Supabase แล้วระบบ HR ดึงลงเอง, "api" = ส่งเข้า API ลงฐาน HR ตรง
+    // ไม่ระบุ = supabase เพื่อให้สาขาที่อัปเดตโปรแกรมแล้วยังไม่สลับ ทำงานเหมือนเดิม
+    destination: {
+      type: destinationType,
     },
     employeeImport: {
       // ปิดไว้จนกว่าจะติดตั้ง SQL migration ใน Supabase แล้วจึงเปิดเป็นรายสาขา (Store 1-5)
@@ -100,6 +116,10 @@ export function loadConfig(root = process.cwd()) {
     supabase: {
       url: env.SUPABASE_URL ?? "",
       serviceKey: env.SUPABASE_SERVICE_KEY ?? "",
+    },
+    hrApi: {
+      url: env.HR_API_URL ?? "",
+      key: env.HR_API_KEY ?? "",
     },
   };
 }

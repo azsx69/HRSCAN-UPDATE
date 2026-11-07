@@ -2,6 +2,7 @@
 //   node src\cli.mjs status         แสดงสถานะจาก state.json
 //   node src\cli.mjs test-source    ทดสอบต่อแหล่งข้อมูลสแกน (เครื่อง ZKTeco หรือฐาน ZKBioTime)
 //   node src\cli.mjs test-supabase  ทดสอบต่อ Supabase
+//   node src\cli.mjs test-destination  ทดสอบปลายทางตาม [destination] type
 //   node src\cli.mjs sync-now       สั่ง sync 1 รอบแบบเห็นผลบนจอ
 //   node src\cli.mjs sync-range <ตั้งแต่> <ถึง>   ดึงย้อนหลังตามช่วงวันที่ โดยไม่แตะตัวจำของ service
 //   node src\cli.mjs sync-inventory-now   อ่านรายชื่อผู้ใช้ทั้งเครื่องขึ้น Supabase
@@ -12,9 +13,11 @@ import { fileURLToPath } from "node:url";
 import { loadConfig } from "./config.mjs";
 import { createLogger } from "./logger.mjs";
 import { createReader, createTester, describeSource, isBiotime } from "./source.mjs";
-import { createClient, pushRows } from "./supabase.mjs";
+import { createClient } from "./supabase.mjs";
+import { createDestination, describeDestination, isHrApi, needsSupabase } from "./destination.mjs";
+import { createHrApiClient, pingApi } from "./hrApi.mjs";
 import { runRange, runSync } from "./sync.mjs";
-import { runEmployeeImportQueue } from "./employeeImport.mjs";
+import { canonicalBranch, runEmployeeImportQueue } from "./employeeImport.mjs";
 import { syncDeviceInventory } from "./deviceInventory.mjs";
 import { acquireDeviceLock } from "./lock.mjs";
 import { describeDrift, measureDeviceClockDrift } from "./deviceClock.mjs";
@@ -38,6 +41,7 @@ function showStatus(config) {
   console.log(`เวอร์ชัน       : ${version()}`);
   console.log(`สาขา          : ${config.branch.code}${isConfigured() ? "" : "  (ยังไม่ได้ตั้งค่า)"}`);
   console.log(`แหล่งข้อมูล     : ${describeSource(config)}`);
+  console.log(`ปลายทาง       : ${describeDestination(config)}`);
   console.log(`ความถี่        : ทุก ${config.sync.intervalMinutes} นาที`);
   console.log(`คิวนำเข้าพนักงาน: ${config.employeeImport.enabled ? `เปิด (ครั้งละ ${config.employeeImport.batchSize})` : "ปิด"}`);
   console.log(
@@ -102,10 +106,38 @@ async function checkSupabase(config) {
   }
 }
 
+async function checkHrApi(config) {
+  console.log(`กำลังต่อ ${describeDestination(config)} ...`);
+  try {
+    const r = await pingApi(createHrApiClient({ ...config.hrApi, version: config.version }));
+    const expected = canonicalBranch(config.branch.code);
+    if (r.branch !== expected) {
+      console.log(`[ไม่สำเร็จ] คีย์นี้เป็นของ ${r.branch} แต่ config.ini ตั้งสาขาเป็น ${expected}`);
+      console.log("     ตรวจ [branch] code หรือขอคีย์ของสาขานี้จากผู้ดูแล");
+      return 1;
+    }
+    console.log(`[OK] คีย์ใช้ได้ สาขา ${r.branch} · เวลาเซิร์ฟเวอร์ ${r.serverNow}`);
+    console.log(`     สแกนล่าสุดในฐาน HR: ${r.lastScan ?? "ยังไม่มี"}`);
+    return 0;
+  } catch (e) {
+    console.log(`[ไม่สำเร็จ] ${e.message}`);
+    console.log("     ตรวจ HR_API_URL และ HR_API_KEY ในการตั้งค่า");
+    return 1;
+  }
+}
+
+async function checkDestination(config) {
+  if (!isHrApi(config)) return checkSupabase(config);
+  const code = await checkHrApi(config);
+  if (!needsSupabase(config)) return code;
+  // คิวนำเข้าพนักงานกับ inventory ยังอยู่บน Supabase ต้องทดสอบด้วย
+  return (await checkSupabase(config)) || code;
+}
+
 async function syncNow(config) {
   const logger = createLogger({ dir: path.join(root, "logs"), keepDays: config.log.keepDays });
   try {
-    const client = createClient(config.supabase);
+    const { pushRows, client } = createDestination(config, { logger });
     const readAttendance = createReader(config);
     const res = await runSync({ config, logger, statePath, readAttendance, pushRows, client });
     return res.ok ? 0 : 1;
@@ -147,7 +179,7 @@ async function syncRange(config, fromText, toText) {
 
   const logger = createLogger({ dir: path.join(root, "logs"), keepDays: config.log.keepDays });
   try {
-    const client = createClient(config.supabase);
+    const { pushRows, client } = createDestination(config, { logger });
     const readAttendance = createReader(config);
     const res = await runRange({
       config,
@@ -233,6 +265,7 @@ async function main() {
   }
 
   if (command === "test-supabase") return checkSupabase(config);
+  if (command === "test-destination") return checkDestination(config);
 
   // คำสั่งที่ต้องคุยกับเครื่องสแกน ต้องถือล็อกก่อน ไม่งั้นชนกับรอบของ service แล้วต่อไม่ติดทั้งคู่
   // (เมนูหยุด service ให้อยู่แล้ว ล็อกนี้ไว้กันคนที่พิมพ์คำสั่งเองจาก CMD)
@@ -261,7 +294,7 @@ async function main() {
   }
 
   console.log(
-    `ไม่รู้จักคำสั่ง "${command}" — ใช้ได้: status | test-source | test-supabase | sync-now | sync-range | import-users-now | sync-inventory-now`,
+    `ไม่รู้จักคำสั่ง "${command}" — ใช้ได้: status | test-source | test-supabase | test-destination | sync-now | sync-range | import-users-now | sync-inventory-now`,
   );
   return 1;
 }

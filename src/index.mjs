@@ -5,7 +5,7 @@ import { fileURLToPath } from "node:url";
 import { loadConfig } from "./config.mjs";
 import { createLogger } from "./logger.mjs";
 import { createReader, describeSource, isBiotime } from "./source.mjs";
-import { createClient, pushRows } from "./supabase.mjs";
+import { clockOptions, createDestination, describeDestination } from "./destination.mjs";
 import { runSync } from "./sync.mjs";
 import { runEmployeeImportQueue } from "./employeeImport.mjs";
 import { isInventoryDue, syncDeviceInventory } from "./deviceInventory.mjs";
@@ -20,9 +20,9 @@ const logger = createLogger({ dir: path.join(root, "logs"), keepDays: config.log
 const statePath = path.join(root, "state.json");
 const lockPath = path.join(root, ".sync.lock");
 
-let client;
+let destination;
 try {
-  client = createClient(config.supabase);
+  destination = createDestination(config, { logger });
 } catch (e) {
   logger.err(`${e.message} — service จะรอจนกว่าจะตั้งค่าเสร็จแล้ว restart`);
   process.exit(1); // NSSM จะ restart ให้เองตามที่ตั้งไว้ (หน่วง 10 วินาที)
@@ -34,7 +34,12 @@ const readAttendance = createReader(config);
 // ZKBioTime ยึดการเชื่อมต่อเครื่องไว้ จึงตั้งนาฬิกาได้เฉพาะสาขาที่ต่อเครื่องตรง
 const syncDeviceClock = isBiotime(config)
   ? null
-  : createDeviceClockSync({ device: config.device, supabase: config.supabase, logger });
+  : createDeviceClockSync({
+      device: config.device,
+      supabase: config.supabase,
+      logger,
+      ...clockOptions(config, destination),
+    });
 
 // รอบก่อนยังไม่จบห้ามเริ่มรอบใหม่ — เครื่อง ZKTeco รับได้ทีละ 1 การเชื่อมต่อ และ state.json
 // ก็ต้องไม่ถูกเขียนพร้อมกันจากสองรอบ
@@ -49,11 +54,18 @@ async function tick() {
   try {
     // ถือล็อกตลอดรอบ เพื่อให้ CLI ที่คนหน้างานสั่งเองรู้ว่าห้ามแตะเครื่องตอนนี้
     await withDeviceLock(lockPath, "service", async () => {
-      await runSync({ config, logger, statePath, readAttendance, pushRows, client });
+      await runSync({
+        config,
+        logger,
+        statePath,
+        readAttendance,
+        pushRows: destination.pushRows,
+        client: destination.client,
+      });
       if (config.employeeImport.enabled) {
         try {
           const result = await runEmployeeImportQueue({
-            client,
+            client: destination.supabase,
             branch: config.branch.code,
             workerId: config.employeeImport.workerId,
             limit: config.employeeImport.batchSize,
@@ -77,7 +89,7 @@ async function tick() {
           writeState(statePath, { last_inventory_attempt_at: toThaiStamp(attemptedAt) });
           try {
             const result = await syncDeviceInventory({
-              client,
+              client: destination.supabase,
               branch: config.branch.code,
               machineCode: config.branch.machineCode,
               device: config.device,
@@ -116,7 +128,8 @@ async function tick() {
 }
 
 logger.info(
-  `เริ่มทำงาน — สาขา ${config.branch.code} · ${describeSource(config)} · ทุก ${config.sync.intervalMinutes} นาที`,
+  `เริ่มทำงาน — สาขา ${config.branch.code} · ${describeSource(config)} → ${describeDestination(config)} · ` +
+    `ทุก ${config.sync.intervalMinutes} นาที`,
 );
 if (config.deviceInventory.enabled && config.source.type !== "device") {
   logger.err("เปิด device inventory ไว้ แต่ source ไม่ใช่ device — จะไม่ต่อเครื่องโดยตรงเพื่อไม่ชนกับ ZKBioTime");
