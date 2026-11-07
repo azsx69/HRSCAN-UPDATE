@@ -80,8 +80,8 @@ if not errorlevel 1 (
 
 "%NSSM_EXE%" install "%SERVICE_NAME%" "%NODE_EXE%" src\index.mjs
 "%NSSM_EXE%" set "%SERVICE_NAME%" AppDirectory "%ROOT%"
-"%NSSM_EXE%" set "%SERVICE_NAME%" DisplayName "HRSCAN Update (ส่งข้อมูลสแกนนิ้วขึ้น Supabase)"
-"%NSSM_EXE%" set "%SERVICE_NAME%" Description "อ่าน log จากเครื่องสแกนลายนิ้วมือ ZKTeco แล้วส่งขึ้น Supabase"
+"%NSSM_EXE%" set "%SERVICE_NAME%" DisplayName "HRSCAN Update (ส่งข้อมูลสแกนนิ้วเข้าระบบ HR)"
+"%NSSM_EXE%" set "%SERVICE_NAME%" Description "อ่าน log จากเครื่องสแกนลายนิ้วมือ ZKTeco แล้วส่งเข้าระบบ HR"
 "%NSSM_EXE%" set "%SERVICE_NAME%" Start SERVICE_AUTO_START
 "%NSSM_EXE%" set "%SERVICE_NAME%" AppStdout "%ROOT%\logs\service.out.log"
 "%NSSM_EXE%" set "%SERVICE_NAME%" AppStderr "%ROOT%\logs\service.err.log"

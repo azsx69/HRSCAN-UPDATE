@@ -1,7 +1,7 @@
 @echo off
 chcp 65001 >nul
 REM ============================================================
-REM   test-connection.bat — ทดสอบเครื่องสแกนและ Supabase แยกกัน
+REM   test-connection.bat — ทดสอบแหล่งข้อมูลและปลายทางแยกกัน
 REM ============================================================
 REM ค้างหน้าต่างไว้เมื่อถูกคลิกเองจาก Explorer — ดูคำอธิบายใน install.bat
 echo %cmdcmdline% | find /i "%~nx0" >nul && set "HOLD=1"
@@ -15,8 +15,8 @@ node src\cli.mjs test-source
 set "DEV_RC=%ERRORLEVEL%"
 
 echo.
-echo --- 2/2 Supabase ---
-node src\cli.mjs test-supabase
+echo --- 2/2 ปลายทางข้อมูล ---
+node src\cli.mjs test-destination
 set "SB_RC=%ERRORLEVEL%"
 
 echo.

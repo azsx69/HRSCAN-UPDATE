@@ -30,6 +30,7 @@ set "CUR_PORT=4370"
 set "CUR_INTERVAL=5"
 set "CUR_START=2026-01-01"
 set "CUR_SOURCE=device"
+set "CUR_DEST=supabase"
 set "CUR_IMPORT=false"
 set "CUR_INVENTORY=false"
 set "CUR_INVENTORY_INTERVAL=60"
@@ -44,7 +45,8 @@ for /f "usebackq tokens=1,* delims==" %%A in ("config.ini") do (
     if "!K:~0,1!"=="[" set "CFG_SECTION=!K!"
     if /i "!K!"=="code" if not defined GOT_BRANCH ( set "CUR_BRANCH=!V!" & set "GOT_BRANCH=1" )
     if /i "!K!"=="machine_code" set "CUR_MACHINE=!V!"
-    if /i "!K!"=="type" set "CUR_SOURCE=!V!"
+    if /i "!CFG_SECTION!"=="[source]" if /i "!K!"=="type" set "CUR_SOURCE=!V!"
+    if /i "!CFG_SECTION!"=="[destination]" if /i "!K!"=="type" set "CUR_DEST=!V!"
     if /i "!K!"=="ip" set "CUR_IP=!V!"
     if /i "!K!"=="port" if not defined GOT_PORT ( set "CUR_PORT=!V!" & set "GOT_PORT=1" )
     if /i "!K!"=="psql_path" set "CUR_PSQL=!V!"
@@ -88,7 +90,26 @@ if "!SRC_CHOICE!"=="2" (
 )
 
 echo.
+echo --- ปลายทางรายการสแกน ---
+set "CUR_DEST_CHOICE=1"
+if /i "!CUR_DEST!"=="api" set "CUR_DEST_CHOICE=2"
+echo    1. Supabase แล้วระบบ HR ดึงลงเอง
+echo    2. API ภายนอก ลงฐาน HR ตรง  (ขอคีย์จากเมนู ตั้งค่า / คีย์ API HR-SCAN)
+set "DEST_CHOICE=!CUR_DEST_CHOICE!"
+set /p "DEST_CHOICE=เลือก [!CUR_DEST_CHOICE!]: "
+
+set "DEST_TYPE=supabase"
+set "API_KEY="
+if "!DEST_CHOICE!"=="2" (
+    set "DEST_TYPE=api"
+    set "API_URL=https://api.jaybononline.com"
+    set /p "API_URL=API URL [!API_URL!]: "
+    set /p "API_KEY=API key (เว้นว่าง = ไม่เปลี่ยน): "
+)
+
+echo.
 echo --- Supabase ---
+echo   (ใช้กับคิวนำเข้าพนักงาน, inventory และสาขาที่ยังส่งสแกนขึ้น Supabase)
 echo   (service key มีสิทธิ์สูงสุด อย่าแชร์ให้ใคร และห้ามใส่ในไฟล์อื่น)
 set "SB_URL="
 set /p "SB_URL=Supabase URL (เว้นว่าง = ไม่เปลี่ยน): "
@@ -125,6 +146,7 @@ if "!SRC_TYPE!"=="biotime" (
 node install\patch-config.mjs config.ini ^
     "branch.code=!BRANCH!" "branch.machine_code=!MACHINE!" ^
     "source.type=!SRC_TYPE!" ^
+    "destination.type=!DEST_TYPE!" ^
     "sync.interval_minutes=!INTERVAL!" "sync.start_date=!START_DATE!" ^
     "employee_import.enabled=!IMPORT_ENABLED!" ^
     "device_inventory.enabled=!INVENTORY_ENABLED!" "device_inventory.interval_minutes=!INVENTORY_INTERVAL!"
@@ -140,6 +162,8 @@ if errorlevel 1 ( echo  [x] เขียน config.ini ไม่สำเร็�
 
 if not "!SB_URL!"=="" node install\patch-config.mjs --env .env "SUPABASE_URL=!SB_URL!"
 if not "!SB_KEY!"=="" node install\patch-config.mjs --env .env "SUPABASE_SERVICE_KEY=!SB_KEY!"
+if "!DEST_TYPE!"=="api" node install\patch-config.mjs --env .env "HR_API_URL=!API_URL!"
+if not "!API_KEY!"=="" node install\patch-config.mjs --env .env "HR_API_KEY=!API_KEY!"
 
 echo.
 echo  [OK] บันทึกการตั้งค่าแล้ว (สำรองของเดิมไว้ที่ backups\)

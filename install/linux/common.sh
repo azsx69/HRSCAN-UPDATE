@@ -82,8 +82,8 @@ test_connection() {
   as_app node src/cli.mjs test-source
   dev_rc=$?
   echo
-  echo "--- 2/2 Supabase ---"
-  as_app node src/cli.mjs test-supabase
+  echo "--- 2/2 ปลายทางข้อมูล ---"
+  as_app node src/cli.mjs test-destination
   sb_rc=$?
   echo
   if [[ $dev_rc -eq 0 && $sb_rc -eq 0 ]]; then

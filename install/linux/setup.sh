@@ -31,7 +31,27 @@ dev_ip=$(ask "IP เครื่องสแกน" "$(cfg device ip 192.168.88.
 dev_port=$(ask "Port" "$(cfg device port 4370)")
 
 echo
+echo "--- ปลายทางรายการสแกน ---"
+echo "   1. Supabase แล้วระบบ HR ดึงลงเอง"
+echo "   2. API ภายนอก ลงฐาน HR ตรง  (ขอคีย์จากเมนู ตั้งค่า / คีย์ API HR-SCAN)"
+cur_dest=1
+[[ "$(cfg destination type supabase)" == "api" ]] && cur_dest=2
+dest_choice=$(ask "เลือก" "$cur_dest")
+
+dest_type=supabase
+api_url=""
+api_key=""
+if [[ "$dest_choice" == "2" ]]; then
+  dest_type=api
+  api_url=$(ask "API URL" "https://api.jaybononline.com")
+  # -s ไม่แสดง key บนจอ — เหตุผลเดียวกับ Supabase service key ด้านล่าง
+  read -r -s -p "API key (เว้นว่าง = ไม่เปลี่ยน): " api_key
+  echo
+fi
+
+echo
 echo "--- Supabase ---"
+echo "  (ใช้กับคิวนำเข้าพนักงาน, inventory และสาขาที่ยังส่งสแกนขึ้น Supabase)"
 echo "  (service key มีสิทธิ์สูงสุด อย่าแชร์ให้ใคร และห้ามใส่ในไฟล์อื่น)"
 read -r -p "Supabase URL (เว้นว่าง = ไม่เปลี่ยน): " sb_url
 # -s ไม่แสดง key บนจอ — กันคนข้างหลังเห็นและไม่ค้างใน scrollback ของ SSH
@@ -57,6 +77,7 @@ inventory_interval=$(ask "อ่านทุกกี่นาที" "$(cfg dev
 if ! as_app node install/patch-config.mjs config.ini \
   "branch.code=$branch" "branch.machine_code=$machine" \
   "source.type=device" \
+  "destination.type=$dest_type" \
   "device.ip=$dev_ip" "device.port=$dev_port" \
   "sync.interval_minutes=$interval" "sync.start_date=$start_date" \
   "employee_import.enabled=$import_enabled" \
@@ -67,6 +88,8 @@ fi
 
 [[ -n "$sb_url" ]] && as_app node install/patch-config.mjs --env .env "SUPABASE_URL=$sb_url"
 [[ -n "$sb_key" ]] && as_app node install/patch-config.mjs --env .env "SUPABASE_SERVICE_KEY=$sb_key"
+[[ -n "$api_url" ]] && as_app node install/patch-config.mjs --env .env "HR_API_URL=$api_url"
+[[ -n "$api_key" ]] && as_app node install/patch-config.mjs --env .env "HR_API_KEY=$api_key"
 chmod 600 .env
 
 echo
