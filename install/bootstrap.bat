@@ -14,10 +14,10 @@ echo.
 
 REM -- สำรองของเดิมก่อนทุกครั้ง --
 if not exist "backups" mkdir "backups"
-for /f "tokens=2 delims==" %%t in ('wmic os get localdatetime /value 2^>nul') do set "TS=%%t"
-set "TS=!TS:~0,8!-!TS:~8,6!"
-if exist "config.ini" copy /Y "config.ini" "backups\config.ini.!TS!" >nul
-if exist ".env" copy /Y ".env" "backups\.env.!TS!" >nul
+REM ใช้ PowerShell เพราะ Windows 11 รุ่นใหม่ไม่มี wmic แล้ว - สำรองไม่ได้ต้องหยุดก่อนเขียนทับ
+for /f "delims=" %%t in ('powershell -NoProfile -Command "Get-Date -Format yyyyMMdd-HHmmss"') do set "TS=%%t"
+if exist "config.ini" copy /Y "config.ini" "backups\config.ini.!TS!" >nul || ( echo  [x] สำรอง config.ini ไม่สำเร็จ - ยังไม่ได้แก้อะไร & pause & exit /b 1 )
+if exist ".env" copy /Y ".env" "backups\.env.!TS!" >nul || ( echo  [x] สำรอง .env ไม่สำเร็จ - ยังไม่ได้แก้อะไร & pause & exit /b 1 )
 
 if not exist "config.ini" if exist "config.example.ini" copy /Y "config.example.ini" "config.ini" >nul
 if not exist ".env" if exist ".env.example" copy /Y ".env.example" ".env" >nul
