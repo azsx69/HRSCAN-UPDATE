@@ -31,6 +31,22 @@ dev_ip=$(ask "IP เครื่องสแกน" "$(cfg device ip 192.168.88.
 dev_port=$(ask "Port" "$(cfg device port 4370)")
 
 echo
+echo "--- บทบาทของเครื่องนี้ ---"
+echo "   1. เครื่องเดียว"
+echo "   2. เครื่องหลัก - มีเครื่องสำรองอีกเครื่องในสาขา"
+echo "   3. เครื่องสำรอง - ทำงานแทนเมื่อติดต่อเครื่องหลักไม่ได้"
+case "$(cfg standby role single)" in primary) cur_role=2 ;; backup) cur_role=3 ;; *) cur_role=1 ;; esac
+role_choice=$(ask "เลือก" "$cur_role")
+role=single
+primary_host=$(cfg standby primary_host "")
+if [[ "$role_choice" == "2" ]]; then
+  role=primary
+elif [[ "$role_choice" == "3" ]]; then
+  role=backup
+  primary_host=$(ask "IP เครื่องหลัก" "$primary_host")
+fi
+
+echo
 echo "--- ปลายทางรายการสแกน ---"
 echo "   1. Supabase แล้วระบบ HR ดึงลงเอง"
 echo "   2. API ภายนอก ลงฐาน HR ตรง  (ขอคีย์จากเมนู ตั้งค่า / คีย์ API HR-SCAN)"
@@ -78,6 +94,7 @@ if ! as_app node install/patch-config.mjs config.ini \
   "branch.code=$branch" "branch.machine_code=$machine" \
   "source.type=device" \
   "destination.type=$dest_type" \
+  "standby.role=$role" "standby.primary_host=$primary_host" \
   "device.ip=$dev_ip" "device.port=$dev_port" \
   "sync.interval_minutes=$interval" "sync.start_date=$start_date" \
   "employee_import.enabled=$import_enabled" \

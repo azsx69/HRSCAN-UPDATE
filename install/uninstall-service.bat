@@ -37,6 +37,8 @@ if /i not "%OK%"=="Y" (
 
 "%NSSM_EXE%" stop "%SERVICE_NAME%" >nul 2>&1
 "%NSSM_EXE%" remove "%SERVICE_NAME%" confirm >nul
+REM กฎที่ install-service.bat เปิดไว้ให้เครื่องสำรอง
+netsh advfirewall firewall delete rule name="HRSCAN-UPDATE standby" >nul 2>&1
 echo  [OK] ถอน service แล้ว
 if defined HOLD pause
 exit /b 0

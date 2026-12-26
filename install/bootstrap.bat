@@ -31,6 +31,8 @@ set "CUR_INTERVAL=5"
 set "CUR_START=2026-01-01"
 set "CUR_SOURCE=device"
 set "CUR_DEST=supabase"
+set "CUR_ROLE=single"
+set "CUR_PRIMARY="
 set "CUR_IMPORT=false"
 set "CUR_INVENTORY=false"
 set "CUR_INVENTORY_INTERVAL=60"
@@ -47,6 +49,8 @@ for /f "usebackq tokens=1,* delims==" %%A in ("config.ini") do (
     if /i "!K!"=="machine_code" set "CUR_MACHINE=!V!"
     if /i "!CFG_SECTION!"=="[source]" if /i "!K!"=="type" set "CUR_SOURCE=!V!"
     if /i "!CFG_SECTION!"=="[destination]" if /i "!K!"=="type" set "CUR_DEST=!V!"
+    if /i "!CFG_SECTION!"=="[standby]" if /i "!K!"=="role" set "CUR_ROLE=!V!"
+    if /i "!CFG_SECTION!"=="[standby]" if /i "!K!"=="primary_host" set "CUR_PRIMARY=!V!"
     if /i "!K!"=="ip" set "CUR_IP=!V!"
     if /i "!K!"=="port" if not defined GOT_PORT ( set "CUR_PORT=!V!" & set "GOT_PORT=1" )
     if /i "!K!"=="psql_path" set "CUR_PSQL=!V!"
@@ -87,6 +91,27 @@ if "!SRC_CHOICE!"=="2" (
     set /p "DEV_IP=IP เครื่องสแกน [!CUR_IP!]: "
     set "DEV_PORT=!CUR_PORT!"
     set /p "DEV_PORT=Port [!CUR_PORT!]: "
+)
+
+REM -- ZKBioTime เก็บข้อมูลไว้ในเครื่องหลักเอง เครื่องสำรองอ่านไม่ได้ จึงไม่ถาม --
+set "ROLE=single"
+set "PRIMARY_HOST=!CUR_PRIMARY!"
+if "!SRC_TYPE!"=="device" (
+    set "CUR_ROLE_CHOICE=1"
+    if /i "!CUR_ROLE!"=="primary" set "CUR_ROLE_CHOICE=2"
+    if /i "!CUR_ROLE!"=="backup" set "CUR_ROLE_CHOICE=3"
+    echo.
+    echo --- บทบาทของเครื่องนี้ ---
+    echo    1. เครื่องเดียว
+    echo    2. เครื่องหลัก - มีเครื่องสำรองอีกเครื่องในสาขา
+    echo    3. เครื่องสำรอง - ทำงานแทนเมื่อติดต่อเครื่องหลักไม่ได้
+    set "ROLE_CHOICE=!CUR_ROLE_CHOICE!"
+    set /p "ROLE_CHOICE=เลือก [!CUR_ROLE_CHOICE!]: "
+    if "!ROLE_CHOICE!"=="2" set "ROLE=primary"
+    if "!ROLE_CHOICE!"=="3" (
+        set "ROLE=backup"
+        set /p "PRIMARY_HOST=IP เครื่องหลัก [!CUR_PRIMARY!]: "
+    )
 )
 
 echo.
@@ -147,6 +172,7 @@ node install\patch-config.mjs config.ini ^
     "branch.code=!BRANCH!" "branch.machine_code=!MACHINE!" ^
     "source.type=!SRC_TYPE!" ^
     "destination.type=!DEST_TYPE!" ^
+    "standby.role=!ROLE!" "standby.primary_host=!PRIMARY_HOST!" ^
     "sync.interval_minutes=!INTERVAL!" "sync.start_date=!START_DATE!" ^
     "employee_import.enabled=!IMPORT_ENABLED!" ^
     "device_inventory.enabled=!INVENTORY_ENABLED!" "device_inventory.interval_minutes=!INVENTORY_INTERVAL!"
@@ -167,6 +193,7 @@ if not "!API_KEY!"=="" node install\patch-config.mjs --env .env "HR_API_KEY=!API
 
 echo.
 echo  [OK] บันทึกการตั้งค่าแล้ว (สำรองของเดิมไว้ที่ backups\)
+if not "!ROLE!"=="single" echo       บทบาทใหม่มีผลหลังติดตั้ง service ใหม่ - เมนูข้อ 10
 echo.
 
 REM -- ทดสอบทันทีตอนที่คนติดตั้งยังอยู่หน้าเครื่อง ดีกว่าไปพบว่าพิมพ์ IP ผิดในอีกสามวัน --

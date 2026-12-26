@@ -95,6 +95,16 @@ set "EXTRA_PATH=%ProgramFiles%\nodejs"
 if defined GIT_CMD_DIR set "EXTRA_PATH=!EXTRA_PATH!;!GIT_CMD_DIR!"
 "%NSSM_EXE%" set "%SERVICE_NAME%" AppEnvironmentExtra "PATH=!EXTRA_PATH!;%PATH%"
 
+REM -- เครื่องสำรองถามสถานะผ่านพอร์ตนี้ (STATUS_PORT ใน src\standby.mjs) เปิดเฉพาะเครื่องหลักและเฉพาะวง LAN --
+set "FW_RULE=HRSCAN-UPDATE standby"
+netsh advfirewall firewall delete rule name="%FW_RULE%" >nul 2>&1
+set "ROLE="
+for /f "delims=" %%r in ('"%NODE_EXE%" src\cli.mjs role') do set "ROLE=%%r"
+if /i "!ROLE!"=="primary" (
+    netsh advfirewall firewall add rule name="%FW_RULE%" dir=in action=allow protocol=TCP localport=4371 remoteip=localsubnet >nul
+    if errorlevel 1 echo  [x] เปิด firewall พอร์ต 4371 ไม่สำเร็จ - เครื่องสำรองจะติดต่อเครื่องนี้ไม่ได้
+)
+
 "%NSSM_EXE%" start "%SERVICE_NAME%"
 if errorlevel 1 (
     echo  [x] เริ่ม service ไม่สำเร็จ — ดู logs\service.err.log

@@ -76,7 +76,7 @@ require_device_source() {
 }
 
 test_connection() {
-  local dev_rc sb_rc
+  local dev_rc sb_rc pr_rc
   echo
   echo "--- 1/2 แหล่งข้อมูลสแกน ---"
   as_app node src/cli.mjs test-source
@@ -86,7 +86,11 @@ test_connection() {
   as_app node src/cli.mjs test-destination
   sb_rc=$?
   echo
-  if [[ $dev_rc -eq 0 && $sb_rc -eq 0 ]]; then
+  # แสดงผลเฉพาะเครื่องสำรอง บทบาทอื่นผ่านเงียบ ๆ
+  as_app node src/cli.mjs test-primary
+  pr_rc=$?
+  echo
+  if [[ $dev_rc -eq 0 && $sb_rc -eq 0 && $pr_rc -eq 0 ]]; then
     echo " [OK] เชื่อมต่อได้ทั้งสองฝั่ง — พร้อมใช้งาน"
     return 0
   fi

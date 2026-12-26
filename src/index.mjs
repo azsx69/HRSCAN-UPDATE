@@ -13,6 +13,7 @@ import { withDeviceLock } from "./lock.mjs";
 import { readState, writeState } from "./state.mjs";
 import { toThaiStamp } from "./thaiTime.mjs";
 import { createDeviceClockSync } from "./deviceClock.mjs";
+import { checkPrimary, createHeartbeat, createStandbyGate, startStatusServer, validateStandby } from "./standby.mjs";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const config = loadConfig(root);
@@ -22,6 +23,7 @@ const lockPath = path.join(root, ".sync.lock");
 
 let destination;
 try {
+  validateStandby(config);
   destination = createDestination(config, { logger });
 } catch (e) {
   logger.err(`${e.message} — service จะรอจนกว่าจะตั้งค่าเสร็จแล้ว restart`);
@@ -41,6 +43,19 @@ const syncDeviceClock = isBiotime(config)
       ...clockOptions(config, destination),
     });
 
+const { role, primaryHost } = config.standby;
+const heartbeat = createHeartbeat({ intervalMinutes: config.sync.intervalMinutes });
+if (role === "primary") startStatusServer({ branch: config.branch.code, heartbeat, logger });
+
+// เครื่องสำรองทำงานเฉพาะรอบที่เครื่องหลักไม่ตอบ ส่วนเครื่องอื่นทำงานทุกรอบ
+const shouldRun = role === "backup"
+  ? createStandbyGate({
+      statePath,
+      logger,
+      check: () => checkPrimary({ host: primaryHost, branch: config.branch.code }),
+    })
+  : async () => true;
+
 // รอบก่อนยังไม่จบห้ามเริ่มรอบใหม่ — เครื่อง ZKTeco รับได้ทีละ 1 การเชื่อมต่อ และ state.json
 // ก็ต้องไม่ถูกเขียนพร้อมกันจากสองรอบ
 let running = false;
@@ -51,7 +66,9 @@ async function tick() {
     return;
   }
   running = true;
+  heartbeat.touch();
   try {
+    if (!(await shouldRun())) return;
     // ถือล็อกตลอดรอบ เพื่อให้ CLI ที่คนหน้างานสั่งเองรู้ว่าห้ามแตะเครื่องตอนนี้
     await withDeviceLock(lockPath, "service", async () => {
       await runSync({
@@ -124,6 +141,7 @@ async function tick() {
     logger.err(`รอบนี้ไม่สำเร็จ: ${e.message}`);
   } finally {
     running = false;
+    heartbeat.touch();
   }
 }
 

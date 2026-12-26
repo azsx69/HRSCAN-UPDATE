@@ -205,3 +205,13 @@ test("อ่านรุ่นโปรแกรมจาก VERSION", () => {
 test("ไม่มีไฟล์ VERSION ไม่ทำให้โปรแกรมล้ม", () => {
   assert.equal(loadConfig(makeRoot("")).version, "unknown");
 });
+
+test("ไม่มีหมวด [standby] → เป็นเครื่องเดียวเหมือนเดิม", () => {
+  // สาขาที่อัปเดตโปรแกรมแล้วไม่ได้ตั้งอะไรเพิ่ม ต้องไม่เปิดพอร์ตและทำงานทุกรอบเหมือนเดิม
+  assert.deepEqual(loadConfig(makeRoot("[branch]\ncode = Store 1\n")).standby, { role: "single", primaryHost: "" });
+});
+
+test("อ่านบทบาทเครื่องสำรองและ IP เครื่องหลัก", () => {
+  const cfg = loadConfig(makeRoot("[standby]\nrole = Backup\nprimary_host = 192.168.88.10\n"));
+  assert.deepEqual(cfg.standby, { role: "backup", primaryHost: "192.168.88.10" });
+});

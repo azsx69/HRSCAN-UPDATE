@@ -110,6 +110,11 @@ export function loadConfig(root = process.cwd()) {
       enabled: cfg("device_inventory", "enabled", "false").toLowerCase() === "true",
       intervalMinutes: num("device_inventory", "interval_minutes", 60),
     },
+    // สาขาที่มีเครื่องสแกนตัวเดียวแต่ลงโปรแกรมไว้สองเครื่อง — ไม่ระบุ = เครื่องเดียว ทำงานเหมือนเดิม
+    standby: {
+      role: cfg("standby", "role", "single").toLowerCase(),
+      primaryHost: cfg("standby", "primary_host", ""),
+    },
     log: {
       keepDays: num("log", "keep_days", 30),
     },

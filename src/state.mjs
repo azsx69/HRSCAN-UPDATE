@@ -15,6 +15,9 @@ const DEFAULT_STATE = {
   last_inventory_result: null,
   last_inventory_error: null,
   last_inventory_count: 0,
+  standby_state: null,       // เครื่องสำรอง: "waiting" | "active"
+  standby_checked_at: null,  // เวลาที่ถามเครื่องหลักล่าสุด
+  standby_error: null,       // null = เครื่องหลักทำงานปกติ
 };
 
 export function readState(file) {

@@ -3,6 +3,8 @@
 //   node src\cli.mjs test-source    ทดสอบต่อแหล่งข้อมูลสแกน (เครื่อง ZKTeco หรือฐาน ZKBioTime)
 //   node src\cli.mjs test-supabase  ทดสอบต่อ Supabase
 //   node src\cli.mjs test-destination  ทดสอบปลายทางตาม [destination] type
+//   node src\cli.mjs test-primary   เครื่องสำรอง: ถามว่าเครื่องหลักยังทำงานไหม (บทบาทอื่นไม่ทำอะไร)
+//   node src\cli.mjs role           พิมพ์บทบาทของเครื่องนี้ ให้ install-service.bat เปิด firewall ได้ถูก
 //   node src\cli.mjs sync-now       สั่ง sync 1 รอบแบบเห็นผลบนจอ
 //   node src\cli.mjs sync-range <ตั้งแต่> <ถึง>   ดึงย้อนหลังตามช่วงวันที่ โดยไม่แตะตัวจำของ service
 //   node src\cli.mjs sync-inventory-now   อ่านรายชื่อผู้ใช้ทั้งเครื่องขึ้น Supabase
@@ -21,6 +23,7 @@ import { canonicalBranch, runEmployeeImportQueue } from "./employeeImport.mjs";
 import { syncDeviceInventory } from "./deviceInventory.mjs";
 import { acquireDeviceLock } from "./lock.mjs";
 import { describeDrift, measureDeviceClockDrift } from "./deviceClock.mjs";
+import { checkPrimary, describeStandby, validateStandby } from "./standby.mjs";
 import { readState, writeState } from "./state.mjs";
 import { parseThaiStamp, toThaiStamp } from "./thaiTime.mjs";
 
@@ -40,6 +43,8 @@ function showStatus(config) {
   const s = readState(statePath);
   console.log(`เวอร์ชัน       : ${version()}`);
   console.log(`สาขา          : ${config.branch.code}${isConfigured() ? "" : "  (ยังไม่ได้ตั้งค่า)"}`);
+  const standby = describeStandby(config.standby, s);
+  if (standby) console.log(`บทบาท         : ${standby}`);
   console.log(`แหล่งข้อมูล     : ${describeSource(config)}`);
   console.log(`ปลายทาง       : ${describeDestination(config)}`);
   console.log(`ความถี่        : ทุก ${config.sync.intervalMinutes} นาที`);
@@ -132,6 +137,43 @@ async function checkDestination(config) {
   if (!needsSupabase(config)) return code;
   // คิวนำเข้าพนักงานกับ inventory ยังอยู่บน Supabase ต้องทดสอบด้วย
   return (await checkSupabase(config)) || code;
+}
+
+function askPrimary(config) {
+  return checkPrimary({ host: config.standby.primaryHost, branch: config.branch.code });
+}
+
+async function testPrimary(config) {
+  try {
+    validateStandby(config);
+  } catch (e) {
+    console.log(`[ไม่สำเร็จ] ${e.message}`);
+    return 1;
+  }
+  if (config.standby.role !== "backup") return 0;
+
+  const { primaryHost } = config.standby;
+  console.log(`--- เครื่องหลัก ${primaryHost} ---`);
+  const problem = await askPrimary(config);
+  if (!problem) {
+    console.log("[OK] เครื่องหลักทำงานปกติ");
+    return 0;
+  }
+  console.log(`[ไม่สำเร็จ] ${problem}`);
+  console.log("     ตรวจ IP เครื่องหลัก และตรวจว่าเครื่องหลักตั้งบทบาทเป็นเครื่องหลักแล้วติดตั้ง service ใหม่ (เมนูข้อ 10)");
+  return 1;
+}
+
+// เครื่องสแกนรับได้ทีละ 1 การเชื่อมต่อ คำสั่งบนเครื่องสำรองจึงไปขัดรอบของเครื่องหลักได้
+// การทดสอบยอมให้ทำ เพราะตอนติดตั้งต้องรู้ว่าเครื่องสำรองต่อเครื่องสแกนถึง ส่วนคำสั่งอื่นสั่งที่เครื่องหลักได้ผลเท่ากัน
+async function primaryIsUsingDevice(config, command) {
+  if (config.standby.role !== "backup" || (await askPrimary(config))) return false;
+  if (command === "test-source" || command === "test-device") {
+    console.log("หมายเหตุ: เครื่องหลักกำลังใช้เครื่องสแกนอยู่ ถ้าต่อไม่ติดให้รอสักครู่แล้วทดสอบใหม่");
+    return false;
+  }
+  console.log(`  [x] เครื่องหลัก ${config.standby.primaryHost} ทำงานอยู่ — ให้สั่งที่เครื่องหลักแทน`);
+  return true;
 }
 
 async function syncNow(config) {
@@ -266,6 +308,11 @@ async function main() {
 
   if (command === "test-supabase") return checkSupabase(config);
   if (command === "test-destination") return checkDestination(config);
+  if (command === "test-primary") return testPrimary(config);
+  if (command === "role") {
+    console.log(config.standby.role);
+    return 0;
+  }
 
   // คำสั่งที่ต้องคุยกับเครื่องสแกน ต้องถือล็อกก่อน ไม่งั้นชนกับรอบของ service แล้วต่อไม่ติดทั้งคู่
   // (เมนูหยุด service ให้อยู่แล้ว ล็อกนี้ไว้กันคนที่พิมพ์คำสั่งเองจาก CMD)
@@ -278,6 +325,7 @@ async function main() {
     "sync-inventory-now": () => syncInventoryNow(config),
   };
   if (deviceCommands[command]) {
+    if (await primaryIsUsingDevice(config, command)) return 1;
     let release;
     try {
       release = acquireDeviceLock(path.join(root, ".sync.lock"), { owner: `cli ${command}` });
@@ -294,7 +342,7 @@ async function main() {
   }
 
   console.log(
-    `ไม่รู้จักคำสั่ง "${command}" — ใช้ได้: status | test-source | test-supabase | test-destination | sync-now | sync-range | import-users-now | sync-inventory-now`,
+    `ไม่รู้จักคำสั่ง "${command}" — ใช้ได้: status | test-source | test-supabase | test-destination | test-primary | role | sync-now | sync-range | import-users-now | sync-inventory-now`,
   );
   return 1;
 }

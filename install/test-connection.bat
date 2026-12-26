@@ -20,7 +20,12 @@ node src\cli.mjs test-destination
 set "SB_RC=%ERRORLEVEL%"
 
 echo.
-if "%DEV_RC%"=="0" if "%SB_RC%"=="0" (
+REM แสดงผลเฉพาะเครื่องสำรอง บทบาทอื่นผ่านเงียบ ๆ
+node src\cli.mjs test-primary
+set "PR_RC=%ERRORLEVEL%"
+
+echo.
+if "%DEV_RC%"=="0" if "%SB_RC%"=="0" if "%PR_RC%"=="0" (
     echo  [OK] เชื่อมต่อได้ทั้งสองฝั่ง — พร้อมใช้งาน
     if defined HOLD pause
     exit /b 0
